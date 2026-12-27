@@ -3,6 +3,7 @@ import SwiftUI
 struct DockPane: View {
     @EnvironmentObject private var dock: DockController
     @EnvironmentObject private var dockBar: DockBar
+    @EnvironmentObject private var previews: DockPreviews
 
     var body: some View {
         Form {
@@ -45,6 +46,31 @@ struct DockPane: View {
                 Text("Apps épinglées")
             } footer: {
                 Text("Tu peux aussi épingler depuis le Dock : clic droit sur l'icône → Options → Garder dans le Dock.")
+            }
+
+            Section {
+                Toggle("Aperçu des fenêtres au survol", isOn: $previews.isEnabled)
+                if previews.isEnabled {
+                    if !dockBar.hasAccessibility {
+                        HStack {
+                            Text("Nécessite l'autorisation Accessibilité.").foregroundStyle(.secondary)
+                            Spacer()
+                            Button("Autoriser…") { dockBar.requestAccessibility() }
+                        }
+                    }
+                    if !previews.hasScreenRecording {
+                        HStack {
+                            Text("Autorise l'Enregistrement de l'écran pour voir le contenu des fenêtres.")
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Button("Autoriser…") { previews.requestScreenRecording() }
+                        }
+                    }
+                }
+            } header: {
+                Text("Aperçus")
+            } footer: {
+                Text("Survole une icône du Dock : ses fenêtres s'affichent en miniature au-dessus. Clique une miniature pour amener la fenêtre devant, même si elle est réduite.")
             }
 
             Section {

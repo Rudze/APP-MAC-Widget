@@ -306,7 +306,7 @@ final class DockBar: ObservableObject {
         let mouse = NSEvent.mouseLocation
         if !force, let dock = lastDock, dock.insetBy(dx: -40, dy: -160).contains(mouse), !bar.frame.contains(mouse) { return }
 
-        let dock = Self.dockFrame()
+        let dock = DockAX.listFrame()
         lastDock = dock
         let isVertical = orientation != "bottom"
         if vertical != isVertical { vertical = isVertical }
@@ -363,36 +363,6 @@ final class DockBar: ObservableObject {
     private func estimatedThickness() -> CGFloat {
         let tileSize = CFPreferencesCopyAppValue("tilesize" as CFString, "com.apple.dock" as CFString) as? Double ?? 48
         return CGFloat(tileSize) + 18
-    }
-
-    /// Cadre de la liste d'icônes du Dock, lu par l'Accessibilité, en coordonnées Cocoa.
-    private static func dockFrame() -> CGRect? {
-        guard AXIsProcessTrusted(),
-              let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first
-        else { return nil }
-        let app = AXUIElementCreateApplication(dock.processIdentifier)
-        var children: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(app, kAXChildrenAttribute as CFString, &children) == .success,
-              let list = (children as? [AXUIElement])?.first(where: { role(of: $0) == kAXListRole as String })
-        else { return nil }
-        var posValue: CFTypeRef?, sizeValue: CFTypeRef?
-        var pos = CGPoint.zero, size = CGSize.zero
-        guard AXUIElementCopyAttributeValue(list, kAXPositionAttribute as CFString, &posValue) == .success,
-              AXUIElementCopyAttributeValue(list, kAXSizeAttribute as CFString, &sizeValue) == .success,
-              let posValue, let sizeValue,
-              AXValueGetValue(posValue as! AXValue, .cgPoint, &pos),
-              AXValueGetValue(sizeValue as! AXValue, .cgSize, &size),
-              size.width > 0, size.height > 0,
-              let primary = NSScreen.screens.first
-        else { return nil }
-        // L'Accessibilité compte depuis le haut de l'écran principal, Cocoa depuis le bas.
-        return CGRect(x: pos.x, y: primary.frame.maxY - pos.y - size.height, width: size.width, height: size.height)
-    }
-
-    private static func role(of element: AXUIElement) -> String? {
-        var value: CFTypeRef?
-        AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &value)
-        return value as? String
     }
 }
 
