@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum SettingsSection: String, CaseIterable, Identifiable {
-    case widgets, floating, appearance, photos, wallpaper, batteries, calendar, github, general
+    case widgets, floating, appearance, photos, wallpaper, dock, batteries, calendar, github, general
 
     var id: String { rawValue }
 
@@ -12,6 +12,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .appearance: "Apparence"
         case .photos: "Cadres photo"
         case .wallpaper: "Fond d'écran"
+        case .dock: "Dock"
         case .batteries: "Batteries"
         case .calendar: "Calendrier"
         case .github: "GitHub"
@@ -26,6 +27,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .appearance: "paintbrush"
         case .photos: "photo.on.rectangle"
         case .wallpaper: "play.rectangle"
+        case .dock: "dock.rectangle"
         case .batteries: "battery.75percent"
         case .calendar: "calendar"
         case .github: "chevron.left.forwardslash.chevron.right"
@@ -51,6 +53,7 @@ struct SettingsView: View {
                 case .appearance: AppearancePane()
                 case .photos: PhotosPane()
                 case .wallpaper: WallpaperPane()
+                case .dock: DockPane()
                 case .batteries: BatteriesPane()
                 case .calendar: CalendarPane()
                 case .github: GitHubPane()

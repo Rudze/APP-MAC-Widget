@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let appearance = AppearanceStore()
     let github = GitHubSync()
     let music = MusicController()
+    let dock = DockController()
     lazy var floating = FloatingWidgets(battery: battery, github: github, appearance: appearance, photos: photos, music: music)
 
     private var statusItem: NSStatusItem?
@@ -149,6 +150,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 .environmentObject(appearance)
                 .environmentObject(github)
                 .environmentObject(floating)
+                .environmentObject(dock)
                 .environment(\.updateMenuBarIcon) { [weak self] in self?.updateStatusItem() }
             let window = NSWindow(contentViewController: NSHostingController(rootView: root))
             window.title = "MacWidget"
