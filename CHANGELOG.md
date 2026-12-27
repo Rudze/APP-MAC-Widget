@@ -1,3 +1,9 @@
+## [0.3.0](https://github.com/Rudze/APP-MAC-Widget/compare/v0.2.0...v0.3.0) (2026-12-27)
+
+### Features
+
+* add widget bar next to the Dock ([82e9263](https://github.com/Rudze/APP-MAC-Widget/commit/82e9263a1284dd4f36ea92410fc95d2df31c1d64))
+
 ## [0.2.0](https://github.com/Rudze/APP-MAC-Widget/compare/v0.1.2...v0.2.0) (2026-12-27)
 
 ### Features
