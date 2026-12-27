@@ -1,3 +1,9 @@
+## [0.4.0](https://github.com/Rudze/APP-MAC-Widget/compare/v0.3.1...v0.4.0) (2026-12-27)
+
+### Features
+
+* redesign the Dock widget bar as separate glass tiles ([ee31685](https://github.com/Rudze/APP-MAC-Widget/commit/ee3168587bde9127bebdd6cf7a98742e4a0663e2))
+
 ## [0.3.1](https://github.com/Rudze/APP-MAC-Widget/compare/v0.3.0...v0.3.1) (2026-12-27)
 
 ### Bug Fixes
