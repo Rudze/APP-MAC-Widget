@@ -1,3 +1,9 @@
+## [0.2.0](https://github.com/Rudze/APP-MAC-Widget/compare/v0.1.2...v0.2.0) (2026-12-27)
+
+### Features
+
+* add Dock customization pane ([190cb78](https://github.com/Rudze/APP-MAC-Widget/commit/190cb78d706f555e69711b6561a1d18db810076b))
+
 ## [0.1.2](https://github.com/Rudze/MAC-Widget/compare/v0.1.1...v0.1.2) (2026-11-27)
 
 ### Bug Fixes
