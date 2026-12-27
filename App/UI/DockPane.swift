@@ -60,7 +60,7 @@ struct DockPane: View {
                     }
                     if !previews.hasScreenRecording {
                         HStack {
-                            Text("Autorise l'Enregistrement de l'écran pour voir le contenu des fenêtres.")
+                            Text("Autorise MacWidget dans Enregistrement de l'écran pour voir le contenu des fenêtres, puis relance l'app.")
                                 .foregroundStyle(.secondary)
                             Spacer()
                             Button("Autoriser…") { previews.requestScreenRecording() }

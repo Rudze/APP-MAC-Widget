@@ -72,6 +72,7 @@ struct PreviewWindow: Identifiable {
     let element: AXUIElement
     let title: String
     let axFrame: CGRect
+    let windowID: CGWindowID?
     let minimized: Bool
     var thumbnail: NSImage?
 }
@@ -101,6 +102,7 @@ final class DockPreviews: ObservableObject {
     private var dockList: CGRect?
     private var listCheckedAt = Date.distantPast
     private var captureTask: Task<Void, Never>?
+    private var thumbnailCache: [CGWindowID: NSImage] = [:]
 
     static let card = CGSize(width: 220, height: 138)
     static let spacing: CGFloat = 12
@@ -111,10 +113,17 @@ final class DockPreviews: ObservableObject {
         isEnabled = UserDefaults.standard.bool(forKey: "dockPreviewsEnabled")
     }
 
-    func start() { apply() }
+    func start() {
+        apply()
+        selfTestIfRequested()
+    }
 
+    /// La demande système ne s'affiche qu'une fois : on ouvre aussi le bon réglage.
     func requestScreenRecording() {
-        hasScreenRecording = CGRequestScreenCaptureAccess()
+        if CGRequestScreenCaptureAccess() { hasScreenRecording = true; return }
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     private func apply() {
@@ -137,7 +146,6 @@ final class DockPreviews: ObservableObject {
         if dockList == nil || now.timeIntervalSince(listCheckedAt) > 1 {
             dockList = DockAX.listFrame()
             listCheckedAt = now
-            hasScreenRecording = CGPreflightScreenCaptureAccess()
         }
 
         // Souris sur l'aperçu : on le garde.
@@ -201,40 +209,106 @@ final class DockPreviews: ObservableObject {
             return PreviewWindow(id: index, element: window,
                                  title: DockAX.value(window, kAXTitleAttribute) as? String ?? "",
                                  axFrame: frame,
+                                 windowID: Self.windowID(of: window),
                                  minimized: DockAX.value(window, kAXMinimizedAttribute) as? Bool ?? false)
         }
         .prefix(6)
         .map { $0 }
     }
 
-    /// Miniatures par ScreenCaptureKit, en associant chaque fenêtre par son cadre.
+    /// Numéro de fenêtre WindowServer d'un élément d'accessibilité (fonction privée d'AX,
+    /// la seule façon fiable de relier une fenêtre AX à sa capture).
+    private static func windowID(of element: AXUIElement) -> CGWindowID? {
+        typealias GetWindow = @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> AXError
+        guard let handle = dlopen(nil, RTLD_NOW), let symbol = dlsym(handle, "_AXUIElementGetWindow") else { return nil }
+        var id: CGWindowID = 0
+        return unsafeBitCast(symbol, to: GetWindow.self)(element, &id) == .success && id != 0 ? id : nil
+    }
+
+    /// Miniatures par ScreenCaptureKit. Les captures récentes sont gardées : l'aperçu
+    /// s'affiche tout de suite au survol suivant, puis se met à jour.
     private func captureThumbnails(pid: pid_t) {
         captureTask?.cancel()
-        guard hasScreenRecording else { return }
+        for index in windows.indices {
+            if let id = windows[index].windowID, let cached = thumbnailCache[id] { windows[index].thumbnail = cached }
+        }
         captureTask = Task { [weak self] in
-            guard let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
-            else { return }
-            let candidates = content.windows.filter { $0.owningApplication?.processID == pid && $0.windowLayer == 0 }
+            let content: SCShareableContent
+            do {
+                content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
+            } catch {
+                Self.log("SCShareableContent : \(error.localizedDescription)")
+                self?.hasScreenRecording = false
+                return
+            }
             guard let self else { return }
+            self.hasScreenRecording = true
+            let owned = content.windows.filter { $0.owningApplication?.processID == pid }
             for window in self.windows where !window.minimized {
-                guard let match = candidates.first(where: {
+                let match = owned.first { $0.windowID == window.windowID } ?? owned.first {
                     abs($0.frame.minX - window.axFrame.minX) < 3 && abs($0.frame.minY - window.axFrame.minY) < 3
                         && abs($0.frame.width - window.axFrame.width) < 3
-                }) else { continue }
+                }
+                guard let match else {
+                    Self.log("Pas de fenêtre ScreenCaptureKit pour « \(window.title) » (id \(window.windowID.map(String.init) ?? "?"), \(owned.count) candidates)")
+                    continue
+                }
                 let config = SCStreamConfiguration()
                 let scale = min(1, 520 / max(match.frame.width, 1))
-                config.width = Int(match.frame.width * scale * 2)
-                config.height = Int(match.frame.height * scale * 2)
+                config.width = max(Int(match.frame.width * scale * 2), 2)
+                config.height = max(Int(match.frame.height * scale * 2), 2)
                 config.showsCursor = false
                 config.ignoreShadowsSingleWindow = true
-                guard let image = try? await SCScreenshotManager.captureImage(
-                    contentFilter: SCContentFilter(desktopIndependentWindow: match), configuration: config),
-                    !Task.isCancelled, self.app?.processIdentifier == pid,
-                    let index = self.windows.firstIndex(where: { $0.id == window.id })
-                else { continue }
-                self.windows[index].thumbnail = NSImage(cgImage: image, size: .zero)
+                do {
+                    let image = try await SCScreenshotManager.captureImage(
+                        contentFilter: SCContentFilter(desktopIndependentWindow: match), configuration: config)
+                    guard !Task.isCancelled, self.app?.processIdentifier == pid,
+                          let index = self.windows.firstIndex(where: { $0.id == window.id }) else { return }
+                    let thumbnail = NSImage(cgImage: image, size: .zero)
+                    self.windows[index].thumbnail = thumbnail
+                    if let id = window.windowID {
+                        if self.thumbnailCache.count > 60 { self.thumbnailCache.removeAll() }
+                        self.thumbnailCache[id] = thumbnail
+                    }
+                } catch {
+                    Self.log("Capture de « \(window.title) » : \(error.localizedDescription)")
+                }
             }
         }
+    }
+
+    /// Journal de diagnostic des aperçus : ~/Library/Logs/MacWidget/previews.log
+    nonisolated static func log(_ message: String) {
+        let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/MacWidget")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent("previews.log")
+        let line = "\(Date().formatted(date: .omitted, time: .standard)) \(message)\n"
+        if let handle = try? FileHandle(forWritingTo: url) {
+            handle.seekToEndOfFile()
+            handle.write(Data(line.utf8))
+            try? handle.close()
+        } else {
+            try? Data(line.utf8).write(to: url)
+        }
+    }
+
+    /// Autotest lancé par `open --env MACWIDGET_PREVIEW_TEST=1` : capture la première app à fenêtres.
+    func selfTestIfRequested() {
+        guard ProcessInfo.processInfo.environment["MACWIDGET_PREVIEW_TEST"] != nil else { return }
+        Self.log("Autotest : AX \(AXIsProcessTrusted()), écran \(CGPreflightScreenCaptureAccess())")
+        for running in NSWorkspace.shared.runningApplications where running.activationPolicy == .regular {
+            let list = Self.windows(of: running)
+            guard list.contains(where: { !$0.minimized }) else { continue }
+            app = running
+            windows = list
+            Self.log("Autotest : \(running.localizedName ?? "?") , \(list.count) fenêtre(s), ids \(list.map { $0.windowID.map(String.init) ?? "nil" })")
+            captureThumbnails(pid: running.processIdentifier)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                Self.log("Autotest : miniatures \(self?.windows.filter { $0.thumbnail != nil }.count ?? 0)/\(list.count)")
+            }
+            return
+        }
+        Self.log("Autotest : aucune app avec fenêtre visible")
     }
 
     /// Clic sur une miniature : la fenêtre passe devant (et sort du Dock si elle était réduite).
