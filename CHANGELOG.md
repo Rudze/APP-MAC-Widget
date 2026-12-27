@@ -1,3 +1,9 @@
+## [0.3.1](https://github.com/Rudze/APP-MAC-Widget/compare/v0.3.0...v0.3.1) (2026-12-27)
+
+### Bug Fixes
+
+* show the Dock widget bar and make its drawers reliable ([0b3fdf4](https://github.com/Rudze/APP-MAC-Widget/commit/0b3fdf4df578c9b91c3754c4f56ed39ff4bd88de))
+
 ## [0.3.0](https://github.com/Rudze/APP-MAC-Widget/compare/v0.2.0...v0.3.0) (2026-12-27)
 
 ### Features
