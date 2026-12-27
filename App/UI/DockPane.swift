@@ -2,6 +2,7 @@ import SwiftUI
 
 struct DockPane: View {
     @EnvironmentObject private var dock: DockController
+    @EnvironmentObject private var dockBar: DockBar
 
     var body: some View {
         Form {
@@ -44,6 +45,35 @@ struct DockPane: View {
                 Text("Apps épinglées")
             } footer: {
                 Text("Tu peux aussi épingler depuis le Dock : clic droit sur l'icône → Options → Garder dans le Dock.")
+            }
+
+            Section {
+                Toggle("Afficher la barre de widgets", isOn: $dockBar.isEnabled)
+                if dockBar.isEnabled {
+                    ForEach(DockBarWidget.allCases) { widget in
+                        Toggle(isOn: Binding(
+                            get: { dockBar.widgets.contains(widget) },
+                            set: { on in if on { dockBar.widgets.insert(widget) } else { dockBar.widgets.remove(widget) } })) {
+                            Label(widget.label, systemImage: widget.symbol)
+                        }
+                    }
+                    Picker("Position", selection: $dockBar.side) {
+                        ForEach(DockBarSide.allCases) { Text($0.label).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    if !dockBar.hasAccessibility {
+                        HStack {
+                            Text("Autorise l'Accessibilité pour coller la barre au Dock.")
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Button("Autoriser…") { dockBar.requestAccessibility() }
+                        }
+                    }
+                }
+            } header: {
+                Text("Barre de widgets")
+            } footer: {
+                Text("Une barre en verre à côté du Dock, avec la musique en cours et le moniteur du Mac. Survole ou clique une tuile pour ouvrir le widget complet. Sans l'autorisation Accessibilité, la barre se place dans le coin de l'écran.")
             }
 
             Section {

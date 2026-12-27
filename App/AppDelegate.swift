@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let github = GitHubSync()
     let music = MusicController()
     let dock = DockController()
+    lazy var dockBar = DockBar(music: music, appearance: appearance)
     lazy var floating = FloatingWidgets(battery: battery, github: github, appearance: appearance, photos: photos, music: music)
 
     private var statusItem: NSStatusItem?
@@ -28,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         github.start()
         music.start()
         floating.start()
+        dockBar.start()
         wallpaper.start()
         updateStatusItem()
         WidgetCenter.shared.reloadAllTimelines()
@@ -151,6 +153,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 .environmentObject(github)
                 .environmentObject(floating)
                 .environmentObject(dock)
+                .environmentObject(dockBar)
                 .environment(\.updateMenuBarIcon) { [weak self] in self?.updateStatusItem() }
             let window = NSWindow(contentViewController: NSHostingController(rootView: root))
             window.title = "MacWidget"
