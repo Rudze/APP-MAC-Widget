@@ -75,6 +75,9 @@ final class DockBar: ObservableObject {
     private var drawerGlass: GlassTile?
     private var timers: [Timer] = []
     private var clickMonitor: Any?
+    private var mouse: MouseWatcher?
+    private var cpuTicks: SystemStats.CPUTicks?
+    private var mouseInDock = false
     private var observers = Set<AnyCancellable>()
     private var orientation = "bottom"
     private var lastDock: CGRect?
@@ -103,6 +106,17 @@ final class DockBar: ObservableObject {
             .debounce(for: .milliseconds(400), scheduler: RunLoop.main)
             .sink { [weak self] _ in self?.place(force: true) }
             .store(in: &observers)
+        // Le Dock change de largeur quand une app s'ouvre ou se ferme (après son animation).
+        let workspace = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+            workspace.publisher(for: name)
+                .sink { [weak self] _ in
+                    for delay in [0.4, 1.2] {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self?.place() }
+                    }
+                }
+                .store(in: &observers)
+        }
         apply()
     }
 
@@ -135,6 +149,7 @@ final class DockBar: ObservableObject {
         timers = []
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
         clickMonitor = nil
+        mouse = nil
 
         guard isEnabled, !shown.isEmpty else {
             closeDrawer()
@@ -160,11 +175,11 @@ final class DockBar: ObservableObject {
         place(force: true)
         bar.orderFrontRegardless()
 
-        // Le Dock change de largeur quand une app s'ouvre ou se ferme : on suit sa position.
-        every(1) { $0.place() }
-        // Survol suivi à la souris : une app inactive ne reçoit pas toujours les survols SwiftUI.
-        every(0.08) { $0.trackMouse() }
-        every(30) { $0.refreshClock() }
+        // Filet de sécurité lent (taille des icônes changée, Dock relancé…) ; le reste est événementiel.
+        every(5) { $0.place() }
+        // Survol suivi aux mouvements de la souris : une app inactive ne reçoit pas les survols SwiftUI.
+        mouse = MouseWatcher { [weak self] in self?.mouseMoved() }
+        if widgets.contains(.calendar) { every(30) { $0.refreshClock() } }
         if widgets.contains(.system) {
             sampleStats()
             every(2) { $0.sampleStats() }
@@ -191,15 +206,11 @@ final class DockBar: ObservableObject {
         calendar = SharedStore.read(CalendarSnapshot.self, from: SharedStore.calendarFile)
     }
 
+    /// Relevé sans attente (quelques appels Mach) : la charge est mesurée depuis le relevé précédent.
     private func sampleStats() {
-        DispatchQueue.global(qos: .utility).async { [weak self] in
-            let stats = SystemStats.sample(interval: 0.4)
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.stats = stats
-                self.cpuHistory = Array((self.cpuHistory + [stats.cpu]).suffix(40))
-            }
-        }
+        let first = cpuTicks == nil
+        stats = SystemStats.sample(since: &cpuTicks)
+        if !first { cpuHistory = Array((cpuHistory + [stats.cpu]).suffix(40)) }
     }
 
     private static func makePanel() -> NSPanel {
@@ -237,6 +248,18 @@ final class DockBar: ObservableObject {
 
     /// Survol : ouvre le tiroir après un court instant, le garde tant que la souris est sur la tuile
     /// ou le tiroir, le ferme peu après sa sortie. Un tiroir ouvert par clic ne bouge pas.
+    private func mouseMoved() {
+        trackMouse()
+        // Fin de l'agrandissement du Dock : on recale la barre.
+        let inDock = lastDock?.insetBy(dx: -40, dy: -160).contains(NSEvent.mouseLocation) ?? false
+        if mouseInDock && !inDock { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.place() } }
+        mouseInDock = inDock
+    }
+
+    private func recheck() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.32) { [weak self] in self?.trackMouse() }
+    }
+
     private func trackMouse() {
         guard let bar, bar.isVisible, !pinned else { return }
         let mouse = NSEvent.mouseLocation
@@ -247,13 +270,13 @@ final class DockBar: ObservableObject {
         if let hovered, openOnHover {
             leftAt = nil
             if hovered == openDrawer { return }
-            if hoverCandidate?.widget != hovered { hoverCandidate = (hovered, date) }
+            if hoverCandidate?.widget != hovered { hoverCandidate = (hovered, date); recheck() }
             // Un tiroir déjà ouvert passe tout de suite à l'autre tuile.
             if openDrawer != nil || date.timeIntervalSince(hoverCandidate!.since) > 0.3 { openDrawer = hovered }
         } else {
             hoverCandidate = nil
             if hovered != nil || inDrawer || openDrawer == nil { leftAt = nil; return }
-            if leftAt == nil { leftAt = date }
+            if leftAt == nil { leftAt = date; recheck() }
             if date.timeIntervalSince(leftAt!) > 0.3 { openDrawer = nil; leftAt = nil }
         }
     }

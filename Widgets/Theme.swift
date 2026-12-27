@@ -88,6 +88,5 @@ extension Image {
 }
 
 extension Date {
-    var frLongDate: String { formatted(.dateTime.weekday(.wide).day().month(.wide)) }
     var hm: String { formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)) }
 }

@@ -27,16 +27,25 @@ struct SystemStats: Hashable {
     static let placeholder = SystemStats(cpu: 0.23, memoryUsed: 11 << 30, memoryTotal: 16 << 30,
                                          diskUsed: 310 << 30, diskTotal: 494 << 30, uptime: 93_600, thermal: .nominal)
 
+    typealias CPUTicks = (busy: UInt64, total: UInt64)
+
     /// La charge processeur se mesure sur un intervalle : deux relevés espacés de `interval`.
     static func sample(interval: TimeInterval = 0.5) -> SystemStats {
-        let first = cpuTicks()
+        var previous = cpuTicks()
         Thread.sleep(forTimeInterval: interval)
-        let second = cpuTicks()
+        return sample(since: &previous)
+    }
+
+    /// Relevé sans attente pour un suivi régulier : charge depuis le relevé précédent,
+    /// `previous` est mis à jour pour le prochain appel.
+    static func sample(since previous: inout CPUTicks?) -> SystemStats {
+        let current = cpuTicks()
         var cpu = 0.0
-        if let a = first, let b = second {
+        if let a = previous, let b = current {
             let busy = Double(b.busy &- a.busy), total = Double(b.total &- a.total)
             cpu = total > 0 ? busy / total : 0
         }
+        previous = current
 
         let (diskUsed, diskTotal) = disk()
         return SystemStats(cpu: min(max(cpu, 0), 1), memoryUsed: memoryUsed(),
@@ -46,7 +55,7 @@ struct SystemStats: Hashable {
                            thermal: ProcessInfo.processInfo.thermalState)
     }
 
-    private static func cpuTicks() -> (busy: UInt64, total: UInt64)? {
+    private static func cpuTicks() -> CPUTicks? {
         var info = host_cpu_load_info()
         var count = mach_msg_type_number_t(MemoryLayout<host_cpu_load_info>.stride / MemoryLayout<integer_t>.stride)
         let result = withUnsafeMutablePointer(to: &info) {

@@ -65,6 +65,30 @@ enum DockAX {
     }
 }
 
+// MARK: - Mouvements de la souris
+
+/// Appelle `action` à chaque mouvement de la souris, dans toutes les apps (aucune autorisation
+/// requise pour la souris). Remplace un sondage régulier : rien ne tourne quand la souris est immobile.
+@MainActor
+final class MouseWatcher {
+    private var monitors: [Any] = []
+
+    init(_ action: @escaping @MainActor () -> Void) {
+        let events: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged]
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: events, handler: { _ in
+            MainActor.assumeIsolated { action() }
+        }) { monitors.append(global) }
+        if let local = NSEvent.addLocalMonitorForEvents(matching: events, handler: { event in
+            MainActor.assumeIsolated { action() }
+            return event
+        }) { monitors.append(local) }
+    }
+
+    deinit {
+        for monitor in monitors { NSEvent.removeMonitor(monitor) }
+    }
+}
+
 // MARK: - Aperçus des fenêtres
 
 struct PreviewWindow: Identifiable {
@@ -94,7 +118,8 @@ final class DockPreviews: ObservableObject {
     @Published private(set) var windows: [PreviewWindow] = []
     @Published private(set) var hasScreenRecording = CGPreflightScreenCaptureAccess()
 
-    private var timer: Timer?
+    private var mouse: MouseWatcher?
+    private var lookedUpAt = Date.distantPast
     private var panel: NSPanel?
     private var shownItem: DockItem?
     private var candidate: (url: URL, since: Date)?
@@ -113,10 +138,7 @@ final class DockPreviews: ObservableObject {
         isEnabled = UserDefaults.standard.bool(forKey: "dockPreviewsEnabled")
     }
 
-    func start() {
-        apply()
-        selfTestIfRequested()
-    }
+    func start() { apply() }
 
     /// La demande système ne s'affiche qu'une fois : on ouvre aussi le bon réglage.
     func requestScreenRecording() {
@@ -127,23 +149,26 @@ final class DockPreviews: ObservableObject {
     }
 
     private func apply() {
-        timer?.invalidate()
-        timer = nil
+        mouse = nil
         guard isEnabled else { hide(); return }
-        let timer = Timer(timeInterval: 0.08, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tick() }
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
+        // Rien ne tourne tant que la souris ne bouge pas.
+        mouse = MouseWatcher { [weak self] in self?.tick() }
     }
 
     // MARK: Survol
 
-    private func tick() {
-        guard AXIsProcessTrusted() else { hide(); return }
+    private func recheck() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.37) { [weak self] in self?.tick(force: true) }
+    }
+
+    private func tick(force: Bool = false) {
         let now = Date()
+        // Au plus une lecture du Dock toutes les 40 ms pendant que la souris bouge.
+        guard force || now.timeIntervalSince(lookedUpAt) > 0.04 else { return }
+        lookedUpAt = now
         let mouse = NSEvent.mouseLocation
-        if dockList == nil || now.timeIntervalSince(listCheckedAt) > 1 {
+        if dockList == nil || now.timeIntervalSince(listCheckedAt) > 2 {
+            guard AXIsProcessTrusted() else { hide(); return }
             dockList = DockAX.listFrame()
             listCheckedAt = now
         }
@@ -163,13 +188,13 @@ final class DockPreviews: ObservableObject {
         if let item, item.isApp {
             leftAt = nil
             if item.url == shownItem?.url { return }
-            if candidate?.url != item.url { candidate = (item.url, now) }
+            if candidate?.url != item.url { candidate = (item.url, now); recheck() }
             // Un aperçu déjà ouvert passe tout de suite à l'icône voisine.
             if panel?.isVisible == true || now.timeIntervalSince(candidate!.since) > 0.35 { show(item) }
         } else {
             candidate = nil
             guard panel?.isVisible == true else { return }
-            if leftAt == nil { leftAt = now }
+            if leftAt == nil { leftAt = now; recheck() }
             if now.timeIntervalSince(leftAt!) > 0.3 { hide() }
         }
     }
@@ -290,25 +315,6 @@ final class DockPreviews: ObservableObject {
         } else {
             try? Data(line.utf8).write(to: url)
         }
-    }
-
-    /// Autotest lancé par `open --env MACWIDGET_PREVIEW_TEST=1` : capture la première app à fenêtres.
-    func selfTestIfRequested() {
-        guard ProcessInfo.processInfo.environment["MACWIDGET_PREVIEW_TEST"] != nil else { return }
-        Self.log("Autotest : AX \(AXIsProcessTrusted()), écran \(CGPreflightScreenCaptureAccess())")
-        for running in NSWorkspace.shared.runningApplications where running.activationPolicy == .regular {
-            let list = Self.windows(of: running)
-            guard list.contains(where: { !$0.minimized }) else { continue }
-            app = running
-            windows = list
-            Self.log("Autotest : \(running.localizedName ?? "?") , \(list.count) fenêtre(s), ids \(list.map { $0.windowID.map(String.init) ?? "nil" })")
-            captureThumbnails(pid: running.processIdentifier)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
-                Self.log("Autotest : miniatures \(self?.windows.filter { $0.thumbnail != nil }.count ?? 0)/\(list.count)")
-            }
-            return
-        }
-        Self.log("Autotest : aucune app avec fenêtre visible")
     }
 
     /// Clic sur une miniature : la fenêtre passe devant (et sort du Dock si elle était réduite).
