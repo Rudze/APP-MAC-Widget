@@ -1,3 +1,9 @@
+## [0.5.0](https://github.com/Rudze/APP-MAC-Widget/compare/v0.4.0...v0.5.0) (2026-12-27)
+
+### Features
+
+* show window previews when hovering Dock icons ([a37fd48](https://github.com/Rudze/APP-MAC-Widget/commit/a37fd489b7a6e8d56b291fb0ddeeb9f75e9231a4))
+
 ## [0.4.0](https://github.com/Rudze/APP-MAC-Widget/compare/v0.3.1...v0.4.0) (2026-12-27)
 
 ### Features
