@@ -14,7 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let github = GitHubSync()
     let music = MusicController()
     let dock = DockController()
-    lazy var dockBar = DockBar(music: music, appearance: appearance)
+    lazy var dockBar = DockBar(music: music, battery: battery, appearance: appearance)
     lazy var floating = FloatingWidgets(battery: battery, github: github, appearance: appearance, photos: photos, music: music)
 
     private var statusItem: NSStatusItem?

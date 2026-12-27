@@ -51,12 +51,28 @@ struct DockPane: View {
                 Toggle("Afficher la barre de widgets", isOn: $dockBar.isEnabled)
                 if dockBar.isEnabled {
                     ForEach(DockBarWidget.allCases) { widget in
-                        Toggle(isOn: Binding(
-                            get: { dockBar.widgets.contains(widget) },
-                            set: { on in if on { dockBar.widgets.insert(widget) } else { dockBar.widgets.remove(widget) } })) {
-                            Label(widget.label, systemImage: widget.symbol)
+                        HStack {
+                            Toggle(isOn: Binding(
+                                get: { dockBar.widgets.contains(widget) },
+                                set: { on in if on { dockBar.widgets.insert(widget) } else { dockBar.widgets.remove(widget) } })) {
+                                Label(widget.label, systemImage: widget.symbol)
+                            }
+                            if widget.canExpand {
+                                Spacer()
+                                Picker("", selection: Binding(
+                                    get: { dockBar.expanded.contains(widget) },
+                                    set: { on in if on { dockBar.expanded.insert(widget) } else { dockBar.expanded.remove(widget) } })) {
+                                    Text("Compact").tag(false)
+                                    Text("Agrandi").tag(true)
+                                }
+                                .pickerStyle(.segmented)
+                                .labelsHidden()
+                                .fixedSize()
+                                .disabled(!dockBar.widgets.contains(widget))
+                            }
                         }
                     }
+                    Toggle("Ouvrir le tiroir au survol", isOn: $dockBar.openOnHover)
                     Picker("Position", selection: $dockBar.side) {
                         ForEach(DockBarSide.allCases) { Text($0.label).tag($0) }
                     }
@@ -73,7 +89,7 @@ struct DockPane: View {
             } header: {
                 Text("Barre de widgets")
             } footer: {
-                Text("Une barre en verre à côté du Dock, avec la musique en cours et le moniteur du Mac. Survole une tuile pour ouvrir le widget complet, clique pour ouvrir l'app. Sans l'autorisation Accessibilité, la barre se place dans le coin de l'écran.")
+                Text("Une barre en verre à côté du Dock, avec la musique en cours et le moniteur du Mac. Survole ou clique une tuile pour ouvrir le widget complet ; double-clic pour l'agrandir ou la réduire. Le verre suit ton réglage Liquid Glass (Réglages Système → Apparence). Sans l'autorisation Accessibilité, la barre se place dans le coin de l'écran.")
             }
 
         }
