@@ -1,3 +1,9 @@
+## [0.6.0](https://github.com/Rudze/APP-MAC-Widget/compare/v0.5.1...v0.6.0) (2026-12-27)
+
+### Features
+
+* add a per-app volume mixer to the menu bar ([2b143c5](https://github.com/Rudze/APP-MAC-Widget/commit/2b143c5560a05acb627a5b3c836d48b6dec0a60a))
+
 ## [0.5.1](https://github.com/Rudze/APP-MAC-Widget/compare/v0.5.0...v0.5.1) (2026-12-27)
 
 ### Bug Fixes
