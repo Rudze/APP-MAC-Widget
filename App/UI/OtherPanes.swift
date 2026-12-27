@@ -89,6 +89,7 @@ struct CalendarPane: View {
 
 struct GeneralPane: View {
     @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var mixer: VolumeMixer
     @Environment(\.updateMenuBarIcon) private var updateMenuBarIcon
 
     var body: some View {
@@ -100,6 +101,11 @@ struct GeneralPane: View {
                     .onChange(of: settings.hideMenuBarIcon) { updateMenuBarIcon() }
             } footer: {
                 Text("Icône masquée : rouvre MacWidget depuis le Launchpad ou Spotlight pour revenir ici. L'app doit rester ouverte pour que les batteries, le calendrier et le fond animé se mettent à jour.")
+            }
+            Section {
+                Toggle("Mélangeur de volume dans la barre des menus", isOn: $mixer.isEnabled)
+            } footer: {
+                Text("Règle le son de chaque app séparément. Au premier réglage, macOS demande l'autorisation d'enregistrer l'audio du système : c'est ce qui permet de baisser ou monter le son d'une app.")
             }
             Section {
                 Button("Quitter MacWidget") { NSApp.terminate(nil) }

@@ -19,6 +19,7 @@
 	<key>NSPrincipalClass</key><string>NSApplication</string>
 	<key>NSCalendarsFullAccessUsageDescription</key><string>MacWidget affiche tes prochains événements dans le widget Calendrier.</string>
 	<key>NSAppleEventsUsageDescription</key><string>MacWidget affiche le morceau en cours dans Musique et le contrôle (lecture, pause, suivant) depuis le widget.</string>
+	<key>NSAudioCaptureUsageDescription</key><string>MacWidget règle le volume de chaque app : il relit leur son pour le baisser ou le monter.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key><string>MacWidget lit la batterie de tes écouteurs, clavier et souris Bluetooth pour le widget Batteries.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
