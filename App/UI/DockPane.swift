@@ -73,16 +73,9 @@ struct DockPane: View {
             } header: {
                 Text("Barre de widgets")
             } footer: {
-                Text("Une barre en verre à côté du Dock, avec la musique en cours et le moniteur du Mac. Survole ou clique une tuile pour ouvrir le widget complet. Sans l'autorisation Accessibilité, la barre se place dans le coin de l'écran.")
+                Text("Une barre en verre à côté du Dock, avec la musique en cours et le moniteur du Mac. Survole une tuile pour ouvrir le widget complet, clique pour ouvrir l'app. Sans l'autorisation Accessibilité, la barre se place dans le coin de l'écran.")
             }
 
-            Section {
-                Label("Le Finder fait partie du Dock lui-même : macOS ne permet pas de le retirer (ni la Corbeille), même en modifiant ses préférences.",
-                      systemImage: "info.circle")
-                    .foregroundStyle(.secondary)
-            } header: {
-                Text("Finder")
-            }
         }
         .formStyle(.grouped)
         .onAppear { dock.reload() }

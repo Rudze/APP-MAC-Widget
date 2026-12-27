@@ -42,9 +42,12 @@ final class DockBar: ObservableObject {
     private var drawer: NSPanel?
     private var timer: Timer?
     private var statsTimer: Timer?
-    private var closeWork: DispatchWorkItem?
+    private var hoverTimer: Timer?
+    private var hoverCandidate: (widget: DockBarWidget, since: Date)?
+    private var leftAt: Date?
     private var observers = Set<AnyCancellable>()
     private(set) var orientation = "bottom"
+    private var lastDock: CGRect?
 
     init(music: MusicController, appearance: AppearanceStore) {
         self.music = music
@@ -82,8 +85,10 @@ final class DockBar: ObservableObject {
     private func apply() {
         timer?.invalidate()
         statsTimer?.invalidate()
+        hoverTimer?.invalidate()
         timer = nil
         statsTimer = nil
+        hoverTimer = nil
         guard isEnabled, !shown.isEmpty else {
             openDrawer = nil
             bar?.orderOut(nil)
@@ -92,7 +97,13 @@ final class DockBar: ObservableObject {
         }
         let bar = self.bar ?? Self.makePanel()
         self.bar = bar
-        if bar.contentView == nil { bar.contentView = NSHostingView(rootView: DockBarView(bar: self)) }
+        // Une fenêtre a toujours une vue de contenu par défaut : on teste le type, pas nil.
+        if !(bar.contentView is NSHostingView<DockBarView>) {
+            let host = NSHostingView(rootView: DockBarView(bar: self))
+            host.sizingOptions = []
+            bar.contentView = host
+        }
+        if let open = openDrawer, !widgets.contains(open) { openDrawer = nil }
         place()
         bar.orderFrontRegardless()
 
@@ -102,6 +113,14 @@ final class DockBar: ObservableObject {
         }
         RunLoop.main.add(follow, forMode: .common)
         timer = follow
+
+        // Survol suivi à la souris : les fenêtres d'une app inactive ne reçoivent pas toujours
+        // les événements de survol de SwiftUI.
+        let hover = Timer(timeInterval: 0.08, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.trackMouse() }
+        }
+        RunLoop.main.add(hover, forMode: .common)
+        hoverTimer = hover
 
         if widgets.contains(.system) {
             sampleStats()
@@ -137,21 +156,49 @@ final class DockBar: ObservableObject {
 
     // MARK: Tiroir
 
-    /// Survol d'une tuile ou du tiroir : on garde ouvert ; sortie : on ferme après un court délai.
-    func hover(_ widget: DockBarWidget?, inside: Bool) {
-        closeWork?.cancel()
-        if inside {
-            if let widget { openDrawer = widget }
+    /// Ouvre le tiroir après un court survol d'une tuile ; le garde ouvert tant que la souris
+    /// est sur la tuile ou le tiroir ; le ferme peu après sa sortie.
+    private func trackMouse() {
+        guard let bar, bar.isVisible else { return }
+        let mouse = NSEvent.mouseLocation
+        let now = Date()
+        let hovered = shown.indices.first { tileFrame(at: $0, in: bar.frame).insetBy(dx: -2, dy: -2).contains(mouse) }
+            .map { shown[$0] }
+        let inDrawer = openDrawer != nil && (drawer?.frame.insetBy(dx: -4, dy: -4).contains(mouse) ?? false)
+
+        if let hovered {
+            leftAt = nil
+            if hovered == openDrawer { return }
+            if hoverCandidate?.widget != hovered { hoverCandidate = (hovered, now) }
+            // Déjà un tiroir ouvert : on passe tout de suite à l'autre tuile.
+            if openDrawer != nil || now.timeIntervalSince(hoverCandidate!.since) > 0.25 {
+                openDrawer = hovered
+            }
         } else {
-            let work = DispatchWorkItem { [weak self] in self?.openDrawer = nil }
-            closeWork = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
+            hoverCandidate = nil
+            if inDrawer || openDrawer == nil { leftAt = nil; return }
+            if leftAt == nil { leftAt = now }
+            if now.timeIntervalSince(leftAt!) > 0.3 { openDrawer = nil; leftAt = nil }
         }
     }
 
-    func toggle(_ widget: DockBarWidget) {
-        closeWork?.cancel()
-        openDrawer = openDrawer == widget ? nil : widget
+    /// Clic sur une tuile : ouvre l'app correspondante.
+    func open(_ widget: DockBarWidget) {
+        openDrawer = nil
+        let id = widget == .music ? "com.apple.Music" : "com.apple.ActivityMonitor"
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
+            NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+        }
+    }
+
+    private func tileFrame(at index: Int, in bar: CGRect) -> CGRect {
+        let step = DockBarView.step(for: bar)
+        let tile = step - DockBarView.spacing
+        let i = CGFloat(index)
+        if orientation == "bottom" {
+            return CGRect(x: bar.minX + DockBarView.padding + i * step, y: bar.minY + DockBarView.padding, width: tile, height: tile)
+        }
+        return CGRect(x: bar.minX + DockBarView.padding, y: bar.maxY - DockBarView.padding - tile - i * step, width: tile, height: tile)
     }
 
     private func showDrawer() {
@@ -165,7 +212,9 @@ final class DockBar: ObservableObject {
         if let host = panel.contentView as? NSHostingView<DockBarDrawer> {
             host.rootView = root
         } else {
-            panel.contentView = NSHostingView(rootView: root)
+            let host = NSHostingView(rootView: root)
+            host.sizingOptions = []
+            panel.contentView = host
         }
         panel.setFrame(drawerFrame(for: widget, bar: bar.frame), display: true)
         panel.orderFrontRegardless()
@@ -198,6 +247,9 @@ final class DockBar: ObservableObject {
         guard let bar, isEnabled else { return }
         hasAccessibility = AXIsProcessTrusted()
         orientation = (CFPreferencesCopyAppValue("orientation" as CFString, "com.apple.dock" as CFString) as? String) ?? "bottom"
+        // Avec l'agrandissement, le Dock gonfle sous la souris : on ne bouge pas pendant ce temps.
+        if let dock = lastDock, dock.insetBy(dx: -40, dy: -160).contains(NSEvent.mouseLocation),
+           !bar.frame.contains(NSEvent.mouseLocation) { return }
         let target = barFrame()
         if bar.frame.integral != target.integral {
             bar.setFrame(target, display: true)
@@ -211,6 +263,7 @@ final class DockBar: ObservableObject {
         let gap: CGFloat = 8
         let vertical = orientation != "bottom"
         let dock = Self.dockFrame()
+        lastDock = dock
         let thickness = dock.map { vertical ? $0.width : $0.height } ?? estimatedThickness()
         let tile = DockBarView.tile(forThickness: thickness)
         let length = DockBarView.padding * 2 + count * tile + (count - 1) * DockBarView.spacing
@@ -343,8 +396,7 @@ private struct DockBarTile: View {
             .contentShape(Rectangle())
             .scaleEffect(bar.openDrawer == widget ? 1.06 : 1)
             .animation(.easeOut(duration: 0.15), value: bar.openDrawer)
-            .onTapGesture { bar.toggle(widget) }
-            .onHover { bar.hover(widget, inside: $0) }
+            .onTapGesture { bar.open(widget) }
             .help(widget.label)
     }
 
@@ -431,7 +483,6 @@ struct DockBarDrawer: View {
         }
         .frame(width: Self.size.width, height: Self.size.height)
         .modifier(GlassBackground(radius: 22))
-        .onHover { bar.hover(nil, inside: $0) }
         .contentShape(Rectangle())
         .onTapGesture(count: 2) {
             if widget == .system { NSWorkspace.shared.open(WidgetLink.activity.url) }
