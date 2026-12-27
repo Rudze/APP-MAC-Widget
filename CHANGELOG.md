@@ -1,3 +1,9 @@
+## [0.5.1](https://github.com/Rudze/APP-MAC-Widget/compare/v0.5.0...v0.5.1) (2026-12-27)
+
+### Bug Fixes
+
+* capture Dock preview thumbnails by window ID ([c1bd129](https://github.com/Rudze/APP-MAC-Widget/commit/c1bd129c52bc2d3958e838e2bb53e543dfccd442))
+
 ## [0.5.0](https://github.com/Rudze/APP-MAC-Widget/compare/v0.4.0...v0.5.0) (2026-12-27)
 
 ### Features
