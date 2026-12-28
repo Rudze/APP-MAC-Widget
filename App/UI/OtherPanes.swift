@@ -103,9 +103,12 @@ struct GeneralPane: View {
                 Text("Icône masquée : rouvre MacWidget depuis le Launchpad ou Spotlight pour revenir ici. L'app doit rester ouverte pour que les batteries, le calendrier et le fond animé se mettent à jour.")
             }
             Section {
-                Toggle("Mélangeur de volume dans la barre des menus", isOn: $mixer.isEnabled)
+                Toggle("Mélangeur de volume", isOn: $mixer.isEnabled)
+                if mixer.isEnabled {
+                    Button("Ouvrir le mélangeur") { mixer.showPanel() }
+                }
             } footer: {
-                Text("Règle le son de chaque app séparément. Au premier réglage, macOS demande l'autorisation d'enregistrer l'audio du système : c'est ce qui permet de baisser ou monter le son d'une app.")
+                Text("Volume (jusqu'à 200 %), balance, égaliseur et sortie de chaque app. Ajoute-le au Centre de contrôle : Centre de contrôle → Modifier les commandes → MacWidget. Raccourcis : ⌃⌥S ouvrir, ⌃⌥M tout couper. Au premier réglage, macOS demande l'autorisation d'enregistrer l'audio du système.")
             }
             Section {
                 Button("Quitter MacWidget") { NSApp.terminate(nil) }

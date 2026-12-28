@@ -13,5 +13,6 @@ struct MacWidgetBundle: WidgetBundle {
         PhotoWidget1()
         PhotoWidget2()
         PhotoWidget3()
+        if #available(macOS 26.0, *) { MixerControl() }
     }
 }

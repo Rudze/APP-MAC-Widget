@@ -62,6 +62,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case "open":
             if let link = WidgetLink(rawValue: url.lastPathComponent) { open(link) }
             return
+        case "mixer":
+            // Bouton du Centre de contrôle.
+            mixer.showPanel()
+            return
         case "music":
             // Bouton du widget : on exécute la commande et on rend la main à l'app précédente.
             if let command = MusicCommand(rawValue: url.lastPathComponent) { music.send(command) }
@@ -108,6 +112,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let menu = NSMenu()
         menu.delegate = self
         menu.addItem(withTitle: "Réglages de MacWidget…", action: #selector(openSettingsAction), keyEquivalent: ",").target = self
+        menu.addItem(withTitle: "Mélangeur de volume", action: #selector(openMixer), keyEquivalent: "").target = self
         menu.addItem(.separator())
         let wallpaperItem = menu.addItem(withTitle: "Fond d'écran animé", action: #selector(toggleWallpaper), keyEquivalent: "")
         wallpaperItem.target = self
@@ -130,6 +135,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func openSettingsAction() { openSettings() }
+
+    @objc private func openMixer() { mixer.showPanel() }
 
     @objc private func toggleWallpaper() { settings.wallpaperEnabled.toggle() }
 

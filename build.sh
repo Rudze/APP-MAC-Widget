@@ -16,19 +16,27 @@ EXT="$APP/Contents/PlugIns/MacWidgetWidgets.appex"
 ARCH=$(uname -m)
 # Sans Xcode, les plugins de macros SwiftUI (dont @State depuis macOS 27) sont absents :
 # on prend le SDK 26.x des Command Line Tools s'il existe.
-SDK_DIR=/Library/Developer/CommandLineTools/SDKs
-SDK=$(ls -d "$SDK_DIR"/MacOSX26.*.sdk "$SDK_DIR"/MacOSX26.sdk 2>/dev/null | sort -V | tail -1 || true)
-[ -n "$SDK" ] || SDK=$(xcrun --sdk macosx --show-sdk-path)
+# Avec Xcode : sa chaîne et son SDK (plugins de macros + extraction des métadonnées App Intents
+# nécessaires au contrôle du Centre de contrôle).
+XCODE_DEV=/Applications/Xcode.app/Contents/Developer
+if [ -d "$XCODE_DEV" ]; then
+  export DEVELOPER_DIR="$XCODE_DEV"
+  SDK="$XCODE_DEV/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
+else
+  SDK_DIR=/Library/Developer/CommandLineTools/SDKs
+  SDK=$(ls -d "$SDK_DIR"/MacOSX26.*.sdk "$SDK_DIR"/MacOSX26.sdk 2>/dev/null | sort -V | tail -1 || true)
+  [ -n "$SDK" ] || SDK=$(xcrun --sdk macosx --show-sdk-path)
+fi
 SIGN="${SIGN_IDENTITY:-MacWidget Local Signing}"
 FLAGS=(-O -whole-module-optimization -swift-version 5 -sdk "$SDK" -target "$ARCH-apple-macos14.0")
 
 echo "▸ Nettoyage"
 rm -rf "$APP"
-mkdir -p "$BUILD" "$APP/Contents/MacOS" "$APP/Contents/Resources" "$EXT/Contents/MacOS"
+mkdir -p "$BUILD" "$APP/Contents/MacOS" "$APP/Contents/Resources" "$EXT/Contents/MacOS" "$EXT/Contents/Resources"
 
 echo "▸ Icône"
 if [ ! -f "$BUILD/AppIcon.icns" ]; then
-  swiftc -O tools/MakeIcon.swift -o "$BUILD/make-icon"
+  xcrun swiftc -O tools/MakeIcon.swift -o "$BUILD/make-icon"
   "$BUILD/make-icon" "$BUILD/AppIcon.iconset"
   iconutil -c icns "$BUILD/AppIcon.iconset" -o "$BUILD/AppIcon.icns"
 fi
@@ -37,16 +45,36 @@ cp "$BUILD/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 echo "▸ Extension widgets"
 # Point d'entrée d'extension (ce qu'Xcode ajoute tout seul) : il initialise le type
 # d'extension avant d'appeler le main de WidgetBundle, sinon chronod la voit planter.
-swiftc "${FLAGS[@]}" -application-extension -parse-as-library -module-name MacWidgetWidgets \
-  -Xlinker -e -Xlinker _NSExtensionMain \
-  Shared/*.swift Widgets/*.swift -o "$EXT/Contents/MacOS/MacWidgetWidgets"
+EXT_SOURCES=("$PWD"/Shared/*.swift "$PWD"/Widgets/*.swift)
+META="$PWD/$BUILD/intents"
+rm -rf "$META" && mkdir -p "$META"
+CONST_FLAGS=()
+if [ -n "${DEVELOPER_DIR:-}" ]; then
+  echo '["AppIntent","EntityQuery","AppEntity","TransientEntity","AppEnum","AppShortcutsProvider","AppIntentsPackage","DynamicOptionsProvider","_IntentValueRepresentable","ControlWidget"]' > "$META/protocols.json"
+  CONST_FLAGS=(-emit-const-values-path "$META/MacWidgetWidgets.swiftconstvalues"
+               -Xfrontend -const-gather-protocols-file -Xfrontend "$META/protocols.json")
+fi
+xcrun swiftc "${FLAGS[@]}" -application-extension -parse-as-library -module-name MacWidgetWidgets \
+  -Xlinker -e -Xlinker _NSExtensionMain "${CONST_FLAGS[@]}" \
+  "${EXT_SOURCES[@]}" -o "$EXT/Contents/MacOS/MacWidgetWidgets"
+if [ -n "${DEVELOPER_DIR:-}" ]; then
+  printf '%s\n' "${EXT_SOURCES[@]}" > "$META/sources.txt"
+  echo "$META/MacWidgetWidgets.swiftconstvalues" > "$META/consts.txt"
+  TOOLCHAIN="$DEVELOPER_DIR/Toolchains/XcodeDefault.xctoolchain"
+  "$TOOLCHAIN/usr/bin/appintentsmetadataprocessor" --output "$EXT/Contents/Resources" \
+    --toolchain-dir "$TOOLCHAIN" --module-name MacWidgetWidgets --sdk-root "$SDK" \
+    --xcode-version "$(xcodebuild -version | awk '/Build version/ {print $3}')" --platform-family macOS \
+    --deployment-target 14.0 --target-triple "$ARCH-apple-macos14.0" \
+    --source-file-list "$META/sources.txt" --swift-const-vals-list "$META/consts.txt" \
+    --binary-file "$EXT/Contents/MacOS/MacWidgetWidgets" --quiet-warnings >/dev/null
+fi
 # Numéro de build unique : sinon macOS garde en cache l'ancienne liste de widgets.
 BUILD_NUMBER=$(date +%Y%m%d%H%M%S)
 cp Resources/Widgets-Info.plist "$EXT/Contents/Info.plist"
 plutil -replace CFBundleVersion -string "$BUILD_NUMBER" "$EXT/Contents/Info.plist"
 
 echo "▸ Application"
-swiftc "${FLAGS[@]}" -module-name MacWidget \
+xcrun swiftc "${FLAGS[@]}" -module-name MacWidget \
   Shared/*.swift $(ls Widgets/*.swift | grep -v WidgetsBundle.swift) App/*.swift App/UI/*.swift \
   -o "$APP/Contents/MacOS/$APP_NAME"
 cp Resources/App-Info.plist "$APP/Contents/Info.plist"
