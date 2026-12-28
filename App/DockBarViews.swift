@@ -24,7 +24,7 @@ struct DockTileView: View {
             let side = min(geo.size.width, geo.size.height)
             let inset = (side * 0.11).rounded()
             let inner = side - inset * 2
-            let radius = (side * 0.3).rounded() - inset
+            let radius = (side * 0.36).rounded() - inset
             Group {
                 if bar.isExpanded(widget) {
                     expanded(inner: inner, radius: radius)

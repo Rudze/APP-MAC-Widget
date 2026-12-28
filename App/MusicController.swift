@@ -96,26 +96,38 @@ final class MusicController: ObservableObject {
         return nil
     }
 
-    /// Repli pour le streaming : la pochette de l'album dans le catalogue public d'Apple (iTunes Search).
+    /// Repli pour le streaming : la pochette dans le catalogue public d'Apple (iTunes Search),
+    /// d'abord dans le magasin du pays de l'utilisateur, par morceau puis par album.
     private func fetchArtwork(for info: NowPlaying, trackID: String) {
-        var query = URLComponents(string: "https://itunes.apple.com/search")!
-        query.queryItems = [
-            URLQueryItem(name: "term", value: "\(info.artist) \(info.album.isEmpty ? info.title : info.album)"),
-            URLQueryItem(name: "entity", value: info.album.isEmpty ? "song" : "album"),
-            URLQueryItem(name: "limit", value: "1"),
+        let country = Locale.current.region?.identifier ?? "US"
+        let queries: [(term: String, entity: String, country: String?)] = [
+            ("\(info.artist) \(info.title)", "song", country),
+            ("\(info.artist) \(info.album)", "album", country),
+            ("\(info.artist) \(info.title)", "song", nil),
         ]
-        guard let url = query.url else { return }
+        let urls = queries.compactMap { query -> URL? in
+            guard !query.term.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+            var components = URLComponents(string: "https://itunes.apple.com/search")!
+            components.queryItems = [URLQueryItem(name: "term", value: query.term),
+                                     URLQueryItem(name: "entity", value: query.entity),
+                                     URLQueryItem(name: "limit", value: "1")]
+                + (query.country.map { [URLQueryItem(name: "country", value: $0)] } ?? [])
+            return components.url
+        }
         Task { [weak self] in
-            guard let (json, _) = try? await URLSession.shared.data(from: url),
-                  let result = (try? JSONSerialization.jsonObject(with: json) as? [String: Any])?["results"] as? [[String: Any]],
-                  let small = result.first?["artworkUrl100"] as? String,
-                  let large = URL(string: small.replacingOccurrences(of: "100x100bb", with: "600x600bb")),
-                  let (data, _) = try? await URLSession.shared.data(from: large),
-                  let self, self.artworkTrackID == trackID, var current = self.nowPlaying,
-                  let path = Self.writeArtwork(data, trackID: trackID)
-            else { return }
-            current.artworkFile = path
-            self.publish(current)
+            for url in urls {
+                guard let (json, _) = try? await URLSession.shared.data(from: url),
+                      let results = (try? JSONSerialization.jsonObject(with: json) as? [String: Any])?["results"] as? [[String: Any]],
+                      let small = results.first?["artworkUrl100"] as? String,
+                      let large = URL(string: small.replacingOccurrences(of: "100x100bb", with: "600x600bb")),
+                      let (data, _) = try? await URLSession.shared.data(from: large)
+                else { continue }
+                guard let self, self.artworkTrackID == trackID, var current = self.nowPlaying,
+                      let path = Self.writeArtwork(data, trackID: trackID) else { return }
+                current.artworkFile = path
+                self.publish(current)
+                return
+            }
         }
     }
 

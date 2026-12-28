@@ -27,8 +27,16 @@ enum DockAX {
             .first { value($0, kAXRoleAttribute) as? String == kAXListRole as String }
     }
 
-    /// Cadre de la liste d'icônes du Dock.
-    static func listFrame() -> CGRect? { list.flatMap(frame(of:)) }
+    /// Cadre du Dock visible. La liste donne la bonne largeur mais un cadre vertical décalé
+    /// (5 pt trop haut sous macOS 26) ; les cases des icônes donnent la vraie hauteur du fond.
+    static func listFrame() -> CGRect? {
+        guard let list, let listFrame = frame(of: list) else { return nil }
+        guard let first = (value(list, kAXChildrenAttribute) as? [AXUIElement])?.first,
+              let item = frame(of: first) else { return listFrame }
+        let vertical = listFrame.height > listFrame.width
+        return vertical ? CGRect(x: item.minX, y: listFrame.minY, width: item.width, height: listFrame.height)
+                        : CGRect(x: listFrame.minX, y: item.minY, width: listFrame.width, height: item.height)
+    }
 
     /// Icône sous la souris (le cadre suit l'agrandissement du Dock).
     static func item(at point: CGPoint) -> DockItem? {

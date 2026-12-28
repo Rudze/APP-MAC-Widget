@@ -355,7 +355,7 @@ final class DockBar: ObservableObject {
         bar.setFrame(target, display: false)
         for (widget, frame) in items {
             tiles[widget]?.frame = frame
-            tiles[widget]?.radius = (thickness * 0.3).rounded()
+            tiles[widget]?.radius = (thickness * 0.36).rounded() // arrondi du Dock de macOS 26
         }
         bar.display()
         if let widget = openDrawer { drawer?.setFrame(drawerFrame(for: widget), display: true) }
