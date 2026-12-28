@@ -1,3 +1,9 @@
+## [0.7.2](https://github.com/Rudze/APP-MAC-Widget/compare/v0.7.1...v0.7.2) (2026-12-28)
+
+### Bug Fixes
+
+* open the volume mixer from Control Center ([127e217](https://github.com/Rudze/APP-MAC-Widget/commit/127e21771975a0979e84e6d3139d7a3f897832ea))
+
 ## [0.7.1](https://github.com/Rudze/APP-MAC-Widget/compare/v0.7.0...v0.7.1) (2026-12-28)
 
 ### Bug Fixes
