@@ -1,3 +1,9 @@
+## [0.7.1](https://github.com/Rudze/APP-MAC-Widget/compare/v0.7.0...v0.7.1) (2026-12-28)
+
+### Bug Fixes
+
+* align the Dock bar with the Dock and find streaming artwork ([b8e649d](https://github.com/Rudze/APP-MAC-Widget/commit/b8e649d53d1c9955ccd3961a9446467732c4b20c))
+
 ## [0.7.0](https://github.com/Rudze/APP-MAC-Widget/compare/v0.6.1...v0.7.0) (2026-12-28)
 
 ### Features
