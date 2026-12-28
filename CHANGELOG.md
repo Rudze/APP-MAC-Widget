@@ -1,3 +1,9 @@
+## [0.7.0](https://github.com/Rudze/APP-MAC-Widget/compare/v0.6.1...v0.7.0) (2026-12-28)
+
+### Features
+
+* move the volume mixer to Control Center and expand it ([19cf68d](https://github.com/Rudze/APP-MAC-Widget/commit/19cf68d1ad5e06e69bacbe2709508af81316ba93))
+
 ## [0.6.1](https://github.com/Rudze/APP-MAC-Widget/compare/v0.6.0...v0.6.1) (2026-12-28)
 
 ### Performance Improvements
