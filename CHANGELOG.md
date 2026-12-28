@@ -1,3 +1,9 @@
+## [0.6.1](https://github.com/Rudze/APP-MAC-Widget/compare/v0.6.0...v0.6.1) (2026-12-28)
+
+### Performance Improvements
+
+* make the Dock bar and previews event-driven ([fb6f41b](https://github.com/Rudze/APP-MAC-Widget/commit/fb6f41b19c4f3fc769c142baf472945e2eade697))
+
 ## [0.6.0](https://github.com/Rudze/APP-MAC-Widget/compare/v0.5.1...v0.6.0) (2026-12-27)
 
 ### Features
