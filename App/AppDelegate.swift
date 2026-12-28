@@ -64,6 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         case "mixer":
             // Bouton du Centre de contrôle.
+            DockPreviews.log("Mélangeur : lien macwidget://mixer reçu")
             mixer.showPanel()
             return
         case "music":

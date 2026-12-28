@@ -361,9 +361,11 @@ final class VolumeMixer: ObservableObject {
     private var panel: MixerPanel?
     private var meterTimer: Timer?
     private var outsideClick: Any?
+    private var openedAt = Date.distantPast
     private var hotKeys: [EventHotKeyRef] = []
     private static var hotKeyHandlerInstalled = false
-    nonisolated(unsafe) static weak var current: VolumeMixer?
+    /// Instance unique (vit autant que l'app), pour les rappels C : raccourcis et notification Darwin.
+    nonisolated(unsafe) static var current: VolumeMixer?
 
     init() {
         let d = UserDefaults.standard
@@ -378,6 +380,15 @@ final class VolumeMixer: ObservableObject {
         CA.listen(CA.system, kAudioHardwarePropertyDefaultOutputDevice) { [weak self] in self?.scheduleRefresh() }
         CA.listen(CA.system, kAudioHardwarePropertyDevices) { [weak self] in self?.scheduleRefresh() }
         registerHotKeys()
+        // Bouton du Centre de contrôle (extension widgets).
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, _, _, _ in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    DockPreviews.log("Mélangeur : demandé par le Centre de contrôle")
+                    VolumeMixer.current?.showPanel()
+                }
+            }
+        }, "com.rudy.macwidget.mixer" as CFString, nil, .deliverImmediately)
         refresh()
     }
 
@@ -563,7 +574,8 @@ final class VolumeMixer: ObservableObject {
     }
 
     func showPanel() {
-        guard isEnabled else { return }
+        guard isEnabled else { DockPreviews.log("Mélangeur : désactivé dans les réglages"); return }
+        openedAt = Date()
         let panel = self.panel ?? MixerPanel(mixer: self)
         self.panel = panel
         refresh()
@@ -582,7 +594,11 @@ final class VolumeMixer: ObservableObject {
 
         if outsideClick == nil {
             outsideClick = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-                MainActor.assumeIsolated { self?.closePanel() }
+                MainActor.assumeIsolated {
+                    // Le clic qui ferme le Centre de contrôle juste après ne doit pas fermer le panneau.
+                    guard let self, Date().timeIntervalSince(self.openedAt) > 0.8 else { return }
+                    self.closePanel()
+                }
             }
         }
     }
@@ -660,7 +676,8 @@ final class MixerPanel: NSPanel {
     init(mixer: VolumeMixer) {
         super.init(contentRect: CGRect(x: 0, y: 0, width: 380, height: 300),
                    styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-        level = .popUpMenu
+        // Au-dessus du Centre de contrôle, qui occupe le même coin de l'écran.
+        level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.assistiveTechHighWindow)))
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
         backgroundColor = .clear
         isOpaque = false
